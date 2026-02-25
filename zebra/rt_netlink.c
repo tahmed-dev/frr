@@ -5014,8 +5014,15 @@ static ssize_t netlink_neigh_update_ctx(const struct zebra_dplane_ctx *ctx,
 	} else if (!(update_flags & DPLANE_NEIGH_NO_EXTENSION)) {
 		ext = true;
 		/* local neigh */
-		if (update_flags & DPLANE_NEIGH_SET_STATIC)
+		if (update_flags & DPLANE_NEIGH_SET_STATIC) {
 			ext_flags |= NTF_E_MH_PEER_SYNC;
+			/* NTF_E_VALIDATED: externally validated entry —
+			 * kernel will not GC or move to NUD_FAILED.
+			 * Required for EVPN MH peer-active neighbors
+			 * installed by FRR (draft-rbickhart-evpn-ip-mac-proxy-adv).
+			 */
+			ext_flags |= NTF_E_VALIDATED;
+		}
 	}
 	if (IS_ZEBRA_DEBUG_KERNEL)
 		zlog_debug(
