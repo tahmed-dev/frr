@@ -671,6 +671,12 @@ void rib_install_kernel(struct route_node *rn, struct route_entry *re,
 	/* Update fib selection */
 	dest->selected_fib = re;
 
+	/* Do not install local routes to FIB */
+	if (re->type == ZEBRA_ROUTE_LOCAL) {
+		zlog_debug("Not installing local route re %p (%s)",
+		 re, zebra_route_string(re->type));
+		return;
+	}
 	/*
 	 * Make sure we update the FPM any time we send new information to
 	 * the kernel.
@@ -723,6 +729,12 @@ void rib_uninstall_kernel(struct route_node *rn, struct route_entry *re)
 {
 	struct zebra_vrf *zvrf = zebra_vrf_lookup_by_id(re->vrf_id);
 
+	/* Do not uninstall local routes to FIB */
+	if (re->type == ZEBRA_ROUTE_LOCAL) {
+		zlog_debug("Not uninstalling local route re %p (%s)",
+		 re, zebra_route_string(re->type));
+		return;
+	}
 	/*
 	 * Make sure we update the FPM any time we send new information to
 	 * the dataplane.
@@ -1226,9 +1238,9 @@ static struct route_entry *rib_choose_best(struct route_entry *current,
 	 * or loopback interface.  If not, pick the last connected
 	 * route of the set of lowest metric connected routes.
 	 */
-	possible = rib_choose_best_type(ZEBRA_ROUTE_LOCAL, current, alternate);
+	/*possible = rib_choose_best_type(ZEBRA_ROUTE_LOCAL, current, alternate);
 	if (possible)
-		return possible;
+		return possible; */
 
 	possible = rib_choose_best_type(ZEBRA_ROUTE_CONNECT, current, alternate);
 	if (possible)
@@ -1498,7 +1510,7 @@ static void rib_process(struct route_node *rn)
 		rib_process_update_fib(zvrf, rn, old_fib, new_fib);
 	else if (new_fib)
 		rib_process_add_fib(zvrf, rn, new_fib);
-	else if (old_fib && !RIB_KERNEL_ROUTE(old_fib))
+	else if (old_fib)
 		rib_process_del_fib(zvrf, rn, old_fib);
 
 	/* Remove all RE entries queued for removal */
@@ -5128,7 +5140,7 @@ static inline void zebra_rib_translate_ctx_from_dplane(struct zebra_dplane_ctx *
 	if (vrfid == VRF_UNKNOWN)
 		dplane_ctx_set_vrf(ctx, zebra_vrf_lookup_by_table(tableid, nsid));
 	else if ((op == DPLANE_OP_ROUTE_INSTALL || op == DPLANE_OP_ROUTE_UPDATE ||
-		  op == DPLANE_OP_ROUTE_DELETE) &&
+		  op == DPLANE_OP_ROUTE_DELETE || op == DPLANE_OP_ROUTE_NOTIFY) &&
 		 tableid == ZEBRA_ROUTE_TABLE_UNKNOWN)
 		dplane_ctx_set_table(ctx, zebra_vrf_lookup_tableid(vrfid, nsid));
 }
